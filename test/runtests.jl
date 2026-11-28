@@ -441,8 +441,10 @@ using ForwardDiff: Dual, Partials, value, partials
             for N in (1, 2, 16, 36, 2304), K in (1, 2, 8)
                 wraps = N == 2304 ? wrap_dynamic : (wrap_static(N)..., wrap_dynamic...)
                 M = randn(T, N, K)
-                c = T(3) .+ randn(T, N)
-                p = randn(T, K)
+                # Spread over [2 + 2 / N, 4.25], with no two values close when N = 2, so the float function and
+                # the Float32 oracle are accurate; low contrast is tested below
+                c = T(2) .+ T(2) .* (1:N) ./ N .+ rand(T, N) ./ 4
+                p = zeros(T, K)   # differentiate at c itself
                 for wrap in wraps
                     g(q) = collect(f(wrap(c .+ M * q)))
                     if f === mean0norm1!! && N == 1
@@ -496,6 +498,24 @@ using ForwardDiff: Dual, Partials, value, partials
                     @test all(x -> isfinite(value(x)) && all(iszero, partials(x)), r)
                 end
                 @test value.(f(copy(d), T(1e6))) ≈ f(value.(d), T(1e6)) rtol = 10 * eps(T)
+            end
+
+            # Low contrast (spread small against the mean, above the noise floor). The one-pass variance's
+            # relative error grows with κ = Σvᵢ² / Σ(vᵢ - m)² (κ = 1 for norm1!!), and the partials scale it
+            # by the Jacobian's size, about n ‖M‖ (n = 1 / spread), so the tolerances do too.
+            # N = 2 is a case CI found: its exact Jacobian is zero, and κ is about 2.6e6 in Float32.
+            for c in (T[2.3573647, 2.360295], T(3) .+ T(1e-2) .* randn(T, 16))
+                N = length(c)
+                M = randn(T, N, 2)
+                J = ForwardDiff.jacobian(q -> collect(f(c .+ M * q)), zeros(T, 2))
+                R = Float64.(ForwardDiff.jacobian(q -> ref(big.(c) .+ M * q), zeros(BigFloat, 2)))
+                center = f === mean0norm1!! ? sum(Float64, c) / N : 0.0
+                spread = norm(c .- center)
+                κ = sum(abs2, Float64.(c)) / spread^2
+                @test J ≈ R atol = 100 * eps(T) * κ * norm(M) / spread
+                # and the values match the float function's
+                d = [Dual{:fd1}(c[i], Partials((M[i, 1], M[i, 2]))) for i in 1:N]
+                @test value.(f(d)) ≈ f(copy(c)) rtol = 10 * eps(T) * κ
             end
 
             # Empty input
