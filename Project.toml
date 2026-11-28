@@ -8,15 +8,23 @@ LoopVectorization = "bdcacae8-1622-11e9-2a5c-532679323890"
 PrecompileTools = "aea7be01-6a6a-4083-8856-8a6e6704d82a"
 StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
 
+[weakdeps]
+ForwardDiff = "f6369f11-7733-5829-9624-2563aa707210"
+
+[extensions]
+FastNormForwardDiffExt = "ForwardDiff"
+
 [compat]
+ForwardDiff = "0.10, 1"
 LoopVectorization = "0.12.165"
 PrecompileTools = "1"
 StaticArrays = "1"
 julia = "1.10"
 
 [extras]
+ForwardDiff = "f6369f11-7733-5829-9624-2563aa707210"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [targets]
-test = ["LinearAlgebra", "Test"]
+test = ["ForwardDiff", "LinearAlgebra", "Test"]

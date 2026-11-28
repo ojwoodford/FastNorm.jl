@@ -1,4 +1,5 @@
-using FastNorm, LinearAlgebra, StaticArrays, Test
+using FastNorm, ForwardDiff, LinearAlgebra, StaticArrays, Test
+using ForwardDiff: Dual, Partials, value, partials
 
 @testset "FastNorm.jl" begin
 
@@ -425,6 +426,82 @@ using FastNorm, LinearAlgebra, StaticArrays, Test
         @test norm(mean0norm1!!(copy(edge))) ≈ 1.0
         edge32 = Float32[1e18, 2e18, 3e18]
         @test norm(norm1!!(copy(edge32))) ≈ 1.0f0
+    end
+
+    @testset "ForwardDiff dual inputs" begin
+        # Plain references, differentiated by ForwardDiff's own arithmetic: the Jacobian oracle
+        ref_mean0norm1(v) = (w = v .- sum(v) / length(v); w .* (1 / sqrt(sum(abs2, w))))
+        ref_norm1(v) = v .* (1 / sqrt(sum(abs2, v)))
+        allocs(f, x, m) = (f(x, m); @allocated f(x, m))
+        # Containers to test, each built from a Vector (of floats or duals) of length N
+        wrap_static(N) = (v -> SVector{N}(v), v -> MVector{N}(v))
+        wrap_dynamic = (v -> copy(v), v -> view([zero(eltype(v)); v; zero(eltype(v))], 2:length(v)+1))
+
+        for T in (Float64, Float32), (f, ref) in ((mean0norm1!!, ref_mean0norm1), (norm1!!, ref_norm1))
+            for N in (1, 2, 16, 36, 2304), K in (1, 2, 8)
+                wraps = N == 2304 ? wrap_dynamic : (wrap_static(N)..., wrap_dynamic...)
+                M = randn(T, N, K)
+                c = T(3) .+ randn(T, N)
+                p = randn(T, K)
+                for wrap in wraps
+                    g(q) = collect(f(wrap(c .+ M * q)))
+                    if f === mean0norm1!! && N == 1
+                        # A single value has zero variance: always floored, zero value and partials
+                        @test all(iszero, g(p))
+                        @test all(iszero, ForwardDiff.jacobian(g, p))
+                        continue
+                    end
+                    # Values match the float function on the duals' values (to the accuracy of the one-pass
+                    # variance, which the two compute in different orders)
+                    d = wrap([Dual{:fd1}(c[i], Partials(ntuple(k -> M[i, k], K))) for i in 1:N])
+                    @test value.(collect(f(copy(d)))) ≈ collect(f(wrap(c))) rtol = sqrt(eps(T))
+                    # The Jacobian matches the oracle's (atol: for mean0norm1!! at N = 2 and norm1!! at N = 1
+                    # the output is constant, so both Jacobians are rounding noise about zero)
+                    @test ForwardDiff.jacobian(g, p) ≈ ForwardDiff.jacobian(q -> ref(c .+ M * q), p) rtol = sqrt(eps(T)) atol = sqrt(eps(T))
+                end
+            end
+
+            for N in (2, 16, 36)
+                # The in-place forms return the same object; the immutable form leaves its argument unchanged
+                d = [Dual{:fd1}(T(3) + randn(T), Partials((randn(T), randn(T)))) for _ in 1:N]
+                s = SVector{N}(d)
+                @test f(s, floatmin(T)) isa SVector{N}
+                @test s == SVector{N}(d)
+                m = MVector{N}(d)
+                @test f(m, floatmin(T)) === m
+                w = copy(d)
+                @test f(w, floatmin(T)) === w
+                @test w ≈ f(SVector{N}(d), floatmin(T))
+                parent = [zero(eltype(d)); d]
+                vw = view(parent, 2:N+1)
+                @test f(vw, floatmin(T)) === vw
+                @test parent[2:end] == w
+                # The keyword form equals the positional form, at the default floor and another
+                @test f(copy(d)) == f(copy(d), floatmin(T))
+                @test f(copy(d); minsqnorm=T(1e6)) == f(copy(d), T(1e6))
+                # No allocation after warm-up, for the static and the in-place dynamic forms
+                @test allocs(f, s, floatmin(T)) == 0
+                @test allocs(f, w, floatmin(T)) == 0
+
+                # Floored norms give zero partials, with no NaN: a constant vector (constant partials too),
+                # a vector below the floor, and a floor raised by minsqnorm
+                cst = fill(Dual{:fd1}(T(3), Partials((T(1), T(-2)))), N)
+                if f === mean0norm1!!
+                    r = f(copy(cst))
+                    @test all(x -> iszero(value(x)) && all(iszero, partials(x)), r)
+                end
+                scale = sqrt(floatmin(T)) / 16   # squared norm about N / 28 times floatmin, below the floor used
+                tiny = [Dual{:fd1}(value(x) * scale, partials(x) * scale) for x in d]
+                for r in (f(tiny, floatmin(T) * 1024), f(SVector{N}(tiny), floatmin(T) * 1024), f(copy(d), T(1e6)))
+                    @test all(x -> isfinite(value(x)) && all(iszero, partials(x)), r)
+                end
+                @test value.(f(copy(d), T(1e6))) ≈ f(value.(d), T(1e6)) rtol = 10 * eps(T)
+            end
+
+            # Empty input
+            @test isempty(f(Dual{:fd1, T, 2}[]))
+            @test f(SVector{0, Dual{:fd1, T, 2}}()) isa SVector{0}
+        end
     end
 
     @testset "integer input" begin
