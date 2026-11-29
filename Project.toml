@@ -1,6 +1,6 @@
 name = "FastNorm"
 uuid = "9ae3a7d3-f420-46c0-9803-30469fdd2dd1"
-version = "0.3.1"
+version = "0.3.2"
 authors = ["Oliver Woodford"]
 
 [deps]
@@ -8,15 +8,27 @@ LoopVectorization = "bdcacae8-1622-11e9-2a5c-532679323890"
 PrecompileTools = "aea7be01-6a6a-4083-8856-8a6e6704d82a"
 StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
 
+[weakdeps]
+ForwardDiff = "f6369f11-7733-5829-9624-2563aa707210"
+
+[extensions]
+FastNormForwardDiffExt = "ForwardDiff"
+
 [compat]
+Aqua = "0.8"
+ForwardDiff = "0.10, 1"
+LinearAlgebra = "1"
 LoopVectorization = "0.12.165"
 PrecompileTools = "1"
 StaticArrays = "1"
+Test = "1"
 julia = "1.10"
 
 [extras]
+Aqua = "4c88cf16-eb10-579e-8560-4a9242c79595"
+ForwardDiff = "f6369f11-7733-5829-9624-2563aa707210"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [targets]
-test = ["LinearAlgebra", "Test"]
+test = ["Aqua", "ForwardDiff", "LinearAlgebra", "Test"]

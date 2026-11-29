@@ -64,6 +64,11 @@ For mutable vectors (such as `Vector` or views of mutable arrays), the operation
 in-place and `vec` is returned. For immutable vectors (such as `StaticArrays.SVector`), a new
 normalized vector is returned.
 
+With ForwardDiff loaded, `vec` may also hold `ForwardDiff.Dual` numbers (through the
+`FastNormForwardDiffExt` extension): the values are normalized as above, and the partials are
+computed analytically, in the same two passes. Where the norm is floored by `minsqnorm`, the
+partials are zero.
+
 !!! warning "Safe range"
     No overflow/underflow protection is applied. Element magnitudes should lie roughly within
     `sqrt(floatmin(T))` and `sqrt(floatmax(T))` (about `1e-154` to `1e154` for `Float64`, `1e-19` to
@@ -159,6 +164,11 @@ scales the elements in a second pass.
 For mutable vectors (such as `Vector` or views of mutable arrays), the operation is performed
 in-place and `vec` is returned. For immutable vectors (such as `StaticArrays.SVector`), a new
 normalized vector is returned.
+
+With ForwardDiff loaded, `vec` may also hold `ForwardDiff.Dual` numbers (through the
+`FastNormForwardDiffExt` extension): the values are normalized as above, and the partials are
+computed analytically, in the same two passes. Where the norm is floored (by `minsqnorm` or the
+noise floor), the partials are zero.
 
 !!! warning "Safe range"
     No overflow/underflow protection is applied. Element magnitudes should lie roughly within
