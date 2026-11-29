@@ -1,7 +1,11 @@
-using FastNorm, ForwardDiff, LinearAlgebra, StaticArrays, Test
+using Aqua, FastNorm, ForwardDiff, LinearAlgebra, StaticArrays, Test
 using ForwardDiff: Dual, Partials, value, partials
 
 @testset "FastNorm.jl" begin
+
+    @testset "Aqua" begin
+        Aqua.test_all(FastNorm)
+    end
 
     @testset "sqnorm" begin
         # Scalars
