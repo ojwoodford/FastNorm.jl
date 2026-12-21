@@ -20,15 +20,17 @@ to `sum(abs2, arr)`.
 """
 @inline sqnorm(x::Number) = abs2(x)
 @inline sqnorm(arr::AbstractArray{<:Complex}) = sum(abs2, arr)
-function sqnorm(vec::AbstractVector{<:Real})
+sqnorm(vec::AbstractVector{<:Real}) = sqnorm_turbo(vec)
+function sqnorm_turbo(vec::AbstractVector{<:Real})
     total = zero(eltype(vec))
     @turbo for i in eachindex(vec)
         total += vec[i] * vec[i]
     end
     return total
 end
-# Matrices and higher-dimensional arrays: dense (contiguous) arrays are reduced as a flat vector
-@inline sqnorm(arr::DenseArray{<:Real, N}) where N = N == 1 ? invoke(sqnorm, Tuple{AbstractVector{<:Real}}, arr) : sqnorm(vec(arr))
+# Matrices and higher-dimensional arrays: dense (contiguous) arrays are reduced as a flat vector. (A direct call, not
+# `invoke`: on Julia 1.14 an `invoke` with this signature builds the signature's type at run time, on every call.)
+@inline sqnorm(arr::DenseArray{<:Real, N}) where N = N == 1 ? sqnorm_turbo(arr) : sqnorm(vec(arr))
 @inline sqnorm(arr::AbstractArray{<:Real}) = sum(abs2, arr)
 
 function sqnorm(vec::StaticVector{N, T}) where {N, T}

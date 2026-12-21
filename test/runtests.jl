@@ -56,6 +56,11 @@ using ForwardDiff: Dual, Partials, value, partials
         @test sqnorm(view(a32, 1:500)) ≈ dot(view(a32, 1:500), view(a32, 1:500))
         @test sqnorm(Float32[]) == 0.0f0
         @test sqnorm(SVector(3.0f0, 4.0f0)) == 25.0f0
+
+        # A dense Vector allocates nothing (an `invoke` here allocated its signature's type on each call on Julia 1.14)
+        allocs_sqnorm(x) = (sqnorm(x); @allocated sqnorm(x))
+        @test allocs_sqnorm(a64) == 0
+        @test allocs_sqnorm(a32) == 0
     end
 
     @testset "fast_norm" begin
